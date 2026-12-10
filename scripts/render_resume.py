@@ -223,14 +223,14 @@ def render_education(lines: list[str]) -> str:
 
     master = blocks["Master's Degree"]
     master_description = labelled_value(master, "Description")
-    coursework = labelled_value(master, "Relevant Coursework")
+    master_coursework = labelled_value(master, "Relevant Coursework")
     thesis = labelled_value(master, "Thesis Title")
     thesis_points = nested_bullets(master)
     if not thesis_points:
         fail("Master's Degree must contain thesis points")
 
     bachelor = blocks["Bachelor's Degree"]
-    areas = labelled_value(bachelor, "Relevant Areas")
+    bachelor_coursework = labelled_value(bachelor, "Relevant Coursework")
     projects = nested_bullets(bachelor)
     if not projects:
         fail("Bachelor's Degree must contain relevant projects")
@@ -238,7 +238,7 @@ def render_education(lines: list[str]) -> str:
     institution, degree, location, dates = EDUCATION_METADATA["Master's Degree"]
     master_values = [
         master_description,
-        "Relevant Coursework: " + coursework,
+        "Relevant Coursework: " + master_coursework,
         "Thesis: " + thesis,
     ]
     master_entry = cventry(
@@ -249,7 +249,7 @@ def render_education(lines: list[str]) -> str:
     output = ["\\cvsection{Education}", "\\begin{cventries}", "", master_entry]
 
     institution, degree, location, dates = EDUCATION_METADATA["Bachelor's Degree"]
-    bachelor_values = ["Relevant Areas: " + areas]
+    bachelor_values = ["Relevant Coursework: " + bachelor_coursework]
     output.append(
         cventry(
             (institution, degree, location, dates),

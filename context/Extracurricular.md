@@ -39,12 +39,16 @@ Key outcomes:
         The user can select their favorite teams and leagues, and the tool will automatically sync the match schedule to the user's Google Calendar.
         The tool also includes a web interface that displays the current schedule, the user's favorite teams, and the user's calendar events.
 
-Stack and tools:
-- Python, PostgreSQL, Redis, Docker, Linux, Discord API, Selenium, BeautifulSoup.
+    Agentic CV Tuning:
+        Built an agentic workflow to tailor CV drafts to specific job postings by extracting requirements, mapping them to candidate evidence, drafting role-specific resume content, and validating the final output through the renderer.
+        The workflow emphasizes evidence grounding, parser-safe Markdown structure, and iterative refinement against the target role.
 
+Stack and tools:
+- Claude Agents, Github Copilot Agents, Python, PostgreSQL, Redis, Docker, Linux, Discord API, Selenium, BeautifulSoup.
 Skills and signals:
 - Full-stack development, system architecture, automation, data scraping, and API integration.
 - Risk management and optimal stake sizing in betting systems.
 - Multi-platform development and integration with APIs.
 - Resource management and optimization in a Linux environment.
+- Workflow orchestration, evidence-grounded writing, and iterative resume tuning.
 

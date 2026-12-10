@@ -14,6 +14,7 @@ metadata:
 ## Purpose
 - Consume the job analysis, requirement ranking, and evidence mappings produced by `gather-job` in the current conversation.
 - Produce a complete, truthful Markdown draft at `drafts/<job-slug>/resume.md` adhering strictly to the parser contract required by `scripts/render_resume.py`.
+- Rewrite the source material into a polished CV voice while preserving its factual specificity and tone.
 - Overwrite the target draft file atomically and return a brief validation summary.
 
 ## Inputs
@@ -46,7 +47,7 @@ The file `drafts/<job-slug>/resume.md` must match this exact Markdown structure 
 job_slug: <job-slug>
 company: <company>
 role: <role>
-source_post: <source_post>
+source_post: posts/<job-post-file>.md
 ---
 
 # Resume Draft
@@ -62,28 +63,29 @@ source_post: <source_post>
 - <requirement>
 
 ## Summary
-<one concise paragraph>
+<one concise paragraph highlighting core profile, technologies, and alignment, using **bold text** and links where appropriate>
 
 ## Professional Experience
 ### Deloitte
-- <complete job-specific bullet>
+- <complete job-specific bullet, using **bold text** and links where appropriate>
 ### Instituto Superior Técnico
-- <complete job-specific bullet>
+- <complete job-specific bullet, using **bold text** and links where appropriate>
 
 ## Education
 ### Master's Degree
-- Description: <small factual description>
-- Relevant Coursework: <comma-separated courses>
-- Thesis Title: <title or [title](url)>
-  - <relevant thesis point>
+- Description: M.Sc. in Computer Science and Engineering, with a self-directed focus on <focus>.
+- Relevant Coursework: <comma-separated courses (max 5 courses), with **bold text** where appropriate (max 3 bolded)>
+- Thesis Title: [<title>](<url>)
+  - <relevant thesis point using **bold text** where appropriate>
 ### Bachelor's Degree
-- Relevant Areas: <comma-separated areas>
+- Description: B.Sc. in Computer Science and Engineering, covering <coverage>.
+- Relevant Coursework: <comma-separated courses (max 5 courses), with **bold text** where appropriate (max 3 bolded)>
 - Relevant Projects:
-  - <project or factual academic evidence>
+  - <project or factual academic evidence with **bold text** and optional links where appropriate>
 
 ## Extracurricular
-- <relevant project or activity>
+- <relevant project or activity with **bold text** and optional links where appropriate>
 
 ## Skills
-- <area>: <comma-separated supported technologies or capabilities>
+- <area>: <comma-separated supported technologies or capabilities, with **bold text** where appropriate>
 ```

@@ -28,6 +28,19 @@
 				"color": "terminal.ansiCyan"
 			},
 			"problemMatcher": []
+		},
+		{
+			"label": "Render Resume Draft",
+			"type": "shell",
+			"command": "python",
+			"args": [
+				"scripts/run_renderer_tool.py",
+				"drafts/linkedin-4477452025/resume.md",
+				"--json"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
 		}
 	]
 }
