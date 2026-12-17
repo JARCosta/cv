@@ -2,5 +2,13 @@ tex/out/*
 tex/generated
 !tex/out/*.pdf
 
-posts
-drafts
+.cache
+applications
+context
+reports
+.env
+.venv
+.venv315
+.linkedin_profile
+
+__pycache__
