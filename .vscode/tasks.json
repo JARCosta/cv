@@ -2,6 +2,33 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
+			"label": "Python: Tailor",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv315\\Scripts\\python.exe",
+			"args": [
+				"${workspaceFolder}\\scripts\\tailor.py",
+				"--url",
+				"${input:jobURL}"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}\\scripts"
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			},
+			"icon": {
+				"id": "edit",
+				"color": "terminal.ansiCyan"
+			},
+			"problemMatcher": []
+		},
+		{
 			"label": "LaTeX: Build JoaoRoqueCosta",
 			"type": "shell",
 			"command": "latexmk",
@@ -28,19 +55,14 @@
 				"color": "terminal.ansiCyan"
 			},
 			"problemMatcher": []
-		},
+		}
+	],
+	"inputs": [
 		{
-			"label": "Render Resume Draft",
-			"type": "shell",
-			"command": "python",
-			"args": [
-				"scripts/run_renderer_tool.py",
-				"drafts/linkedin-4477452025/resume.md",
-				"--json"
-			],
-			"isBackground": false,
-			"problemMatcher": [],
-			"group": "build"
+			"id": "jobURL",
+			"type": "promptString",
+			"description": "Enter the URL of the job posting",
+			"default": "https://www.example.com/job-posting"
 		}
 	]
 }

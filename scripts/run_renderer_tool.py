@@ -22,7 +22,7 @@ def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Run the renderer and return JSON metadata")
-    parser.add_argument("draft", help="Path to drafts/<job-slug>/resume.md")
+    parser.add_argument("draft", help="Path to applications/<job-slug>/resume.md")
     parser.add_argument("--json", action="store_true", help="Print only JSON to stdout")
     args = parser.parse_args()
 

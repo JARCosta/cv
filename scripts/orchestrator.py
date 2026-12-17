@@ -1,8 +1,8 @@
 """Simple orchestrator that runs the pipeline: draft -> renderer tool -> optional LaTeX build.
 
 Usage examples:
-  python scripts/orchestrator.py --draft drafts/<job-slug>/resume.md
-  python scripts/orchestrator.py --draft drafts/<job-slug>/resume.md --latex-cmd "pdflatex -interaction=nonstopmode -output-directory tex/generated tex/JoaoRoqueCosta.tex"
+  python scripts/orchestrator.py --draft applications/<job-slug>/resume.md
+  python scripts/orchestrator.py --draft applications/<job-slug>/resume.md --latex-cmd "pdflatex -interaction=nonstopmode -output-directory tex/generated tex/JoaoRoqueCosta.tex"
 
 The orchestrator keeps behavior minimal so Copilot Chat can call it as a local tool.
 """
@@ -37,7 +37,7 @@ def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Orchestrate planner output -> renderer tool -> optional LaTeX build")
-    parser.add_argument("--draft", help="Path to drafts/<job-slug>/resume.md", required=True)
+    parser.add_argument("--draft", help="Path to applications/<job-slug>/resume.md", required=True)
     parser.add_argument("--latex-cmd", help="Optional LaTeX command to compile the template (single command string)")
     args = parser.parse_args()
 

@@ -1,0 +1,9 @@
+openai>=1.60.0
+pydantic>=2.10.0
+httpx>=0.28.0
+truststore>=0.10.0
+beautifulsoup4>=4.12.0
+pypdf>=5.0.0
+python-dotenv>=1.0.0
+# Optional fallback for JS-rendered job boards:
+playwright>=1.49.0

@@ -281,7 +281,7 @@ def render_skills(lines: list[str]) -> str:
 
 def main() -> int:
     if len(sys.argv) != 2:
-        print("usage: python scripts/render_resume.py drafts/<job-slug>/resume.md", file=sys.stderr)
+        print("usage: python scripts/render_resume.py applications/<job-slug>/resume.md", file=sys.stderr)
         return 2
     draft = Path(sys.argv[1])
     if not draft.is_absolute():

@@ -1,6 +1,5 @@
 tex/out/*
 tex/generated
-!tex/out/*.pdf
 
 .cache
 applications

@@ -17,12 +17,12 @@ Purpose: Drive the `gather-job` -> `draft-author` -> Renderer -> LaTeX build pip
   - Use the `gather-job` skill to fetch/read the job posting, extract and rank requirements, and map them strictly against `context/`.
   - Keep all findings in the conversation response and agent memory (do not write intermediate JSON or artifact files).
 - **Step 2 — Author Draft (`draft-author` skill)**:
-  - Use the `draft-author` skill to consume the `gather-job` analysis from conversation history and write `drafts/<job-slug>/resume.md`.
-  - Ensure `drafts/<job-slug>/resume.md` strictly follows the parser contract required by `scripts/render_resume.py`.
+  - Use the `draft-author` skill to consume the `gather-job` analysis from conversation history and write `applications/<job-slug>/resume.md`.
+  - Ensure `applications/<job-slug>/resume.md` strictly follows the parser contract required by `scripts/render_resume.py`.
   - Use `context/` as factual evidence, but rewrite the CV so it preserves the source's specificity and tone while reading like a polished professional document.
 - **Step 3 — Renderer (Local Tool)**:
   - Never generate LaTeX via LLM. Run the deterministic repository tool:
-    `python scripts/run_renderer_tool.py drafts/<job-slug>/resume.md --json`
+    `python scripts/run_renderer_tool.py applications/<job-slug>/resume.md --json`
   - Expect JSON with keys: `success` (bool), `returncode`, `stdout`, `stderr`, `generated_dir`, `generated_files`.
   - If `success` is `false`, report `stderr` and stop.
 - **Step 4 — LaTeX Build (Local Tool / Task)**:
@@ -46,6 +46,6 @@ At any stage, if you can find, debug and fix any underlaying issues (e.g., missi
 ## Success Response Format
 
 Return a concise summary alongside the `draft-author` validation metrics:
-- Draft written: `drafts/<job-slug>/resume.md` (Alignment score: `<score>/100`)
+- Draft written: `applications/<job-slug>/resume.md` (Alignment score: `<score>/100`)
 - Renderer: `success` (`tex/out/`)
 - LaTeX: PDF built at `tex/out/JoaoRoqueCosta.pdf`
