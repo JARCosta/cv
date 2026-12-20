@@ -3,13 +3,15 @@
 Stages:
 1. Load candidate context from context/**/*.md and ingest job posting (URL or --file).
 2. Analyze job requirements & map factual evidence (Structured Outputs).
-3. Draft tailored CV sections (Structured Outputs) & serialize to applications/<job_slug>/resume.md.
-4. Render LaTeX sections via scripts/render_resume.py.
-5. Optionally compile PDF via latexmk and check page count (auto-trimming once if > 1 page).
+3. Draft tailored CV sections and a cover letter (Structured Outputs).
+4. Serialize both drafts under applications/<job_slug>/.
+5. Render LaTeX sections via scripts/render_resume.py.
+6. Optionally compile PDF via latexmk and check page count (auto-trimming once if > 1 page).
 """
 
 from __future__ import annotations
 
+#region Imports
 import argparse
 import os
 import re
@@ -20,7 +22,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
-from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
 try:
@@ -28,6 +29,20 @@ try:
 except ImportError:
     from fetch_job import FetchError, load_or_fetch_job, save_post
 
+try:
+    from scripts.llm import (
+        JobAnalysis,
+        RequirementMapping,
+        ResumeDraft,
+        analyze_job,
+        draft_cover_letter,
+        draft_resume,
+    )
+except ImportError:
+    from llm import JobAnalysis, RequirementMapping, ResumeDraft, analyze_job, draft_cover_letter, draft_resume
+#endregion
+
+#region Paths
 ROOT = Path(__file__).resolve().parents[1]
 CONTEXT_DIR = ROOT / "context"
 APPLICATIONS_DIR = ROOT / "applications"
@@ -36,69 +51,10 @@ TEX_DIR = ROOT / "tex"
 TEX_FILE = TEX_DIR / "JoaoRoqueCosta.tex"
 PDF_FILE = TEX_DIR / "out" / "JoaoRoqueCosta.pdf"
 RENDER_SCRIPT = Path(__file__).resolve().parent / "render_resume.py"
+#endregion
 
 
-class RequirementMapping(BaseModel):
-    requirement: str = Field(description="Concise requirement extracted from the job posting.")
-    evidence: str = Field(
-        description="Exact factual evidence from context/ or 'not evidenced'. Never inflate prototypes/coursework."
-    )
-
-
-class JobAnalysis(BaseModel):
-    job_slug: str = Field(description="Lowercase kebab-case slug, e.g. 'acme-ai-engineer-lisbon'.")
-    company: str
-    role: str
-    alignment_score: int = Field(ge=0, le=100, description="Strict factual alignment score 0..100.")
-    keywords: list[str] = Field(description="Core technical and domain keywords from the job post.")
-    must_have: list[RequirementMapping]
-    strong_match: list[RequirementMapping]
-    nice_to_have: list[RequirementMapping]
-    unsupported: list[str] = Field(description="Requirements with zero evidence in candidate context.")
-
-
-class SkillGroup(BaseModel):
-    area: str = Field(description="Skill category, e.g. 'AI & ML', 'Cloud & Data', 'Engineering'.")
-    items: list[str] = Field(description="Comma-separated technologies/capabilities supported by context/.")
-
-
-class ResumeDraft(BaseModel):
-    summary: str = Field(
-        description="One concise paragraph highlighting profile, technologies, and alignment. Use **bold** selectively."
-    )
-    deloitte_bullets: list[str] = Field(
-        min_length=2,
-        max_length=5,
-        description="Job-tailored factual bullets for Deloitte. Use **bold** on 1-2 key phrases per bullet.",
-    )
-    ist_bullets: list[str] = Field(
-        min_length=1,
-        max_length=3,
-        description="Job-tailored factual bullets for Instituto Superior Técnico.",
-    )
-    master_focus: str = Field(description="Short phrase completing 'self-directed focus on <focus>'.")
-    master_coursework: list[str] = Field(
-        min_length=1,
-        max_length=5,
-        description="Course titles with concise descriptions and Markdown links where useful.",
-    )
-    master_thesis_title: str = Field(description="Exact thesis title from context, optionally as Markdown link.")
-    master_thesis_points: list[str] = Field(min_length=1, max_length=3)
-    bachelor_coverage: str = Field(description="Short phrase completing 'covering <coverage>'.")
-    bachelor_coursework: list[str] = Field(
-        min_length=1,
-        max_length=5,
-        description="Course titles with concise descriptions and Markdown links where useful.",
-    )
-    bachelor_projects: list[str] = Field(min_length=1, max_length=3)
-    extracurricular: list[str] = Field(
-        min_length=1,
-        max_length=4,
-        description="Only the strongest job-relevant extracurriculars from context/.",
-    )
-    skills: list[SkillGroup] = Field(min_length=2, max_length=5)
-
-
+#region Context
 def load_context() -> str:
     """Read all Markdown files under context/ into a single labeled block."""
     parts: list[str] = []
@@ -108,73 +64,9 @@ def load_context() -> str:
     if not parts:
         raise RuntimeError(f"No context markdown files found in {CONTEXT_DIR}")
     return "\n\n".join(parts)
+#endregion
 
-
-def analyze_job(client: OpenAI, model: str, job_text: str, context_text: str) -> JobAnalysis:
-    system_prompt = (
-        "You are a strict, factual technical recruiter and CV analyst.\n"
-        "Compare the job posting against the candidate's context files.\n"
-        "Rules:\n"
-        "- Every evidence mapping must be strictly grounded in context/.\n"
-        "- Never upgrade 'contributed', 'prototype', or 'coursework' into production ownership.\n"
-        "- If there is no evidence in context/, write 'not evidenced' or place in unsupported.\n"
-        "- Generate a clean lowercase kebab-case job_slug (e.g. 'company-role-location').\n\n"
-        f"CANDIDATE CONTEXT:\n{context_text}"
-    )
-    resp = client.beta.chat.completions.parse(
-        model=model,
-        temperature=0.1,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"JOB POSTING:\n{job_text}"},
-        ],
-        response_format=JobAnalysis,
-    )
-    parsed = resp.choices[0].message.parsed
-    if parsed is None:
-        raise RuntimeError("OpenAI returned empty parsed analysis.")
-    return parsed
-
-
-def draft_resume(
-    client: OpenAI,
-    model: str,
-    analysis: JobAnalysis,
-    context_text: str,
-    feedback: str | None = None,
-) -> ResumeDraft:
-    system_prompt = (
-        "You are an expert technical CV writer.\n"
-        "Write a tailored, truthful resume draft strictly backed by the candidate context.\n"
-        "Rules:\n"
-        "- Never invent metrics, ownership, production status, certifications, or URLs.\n"
-        "- Never upgrade 'contributed', 'prototype', or 'coursework' into production ownership.\n"
-        "- Use **bold** selectively (1-2 key phrases per bullet) for job-relevant technologies/methods.\n"
-        "- Include Markdown hyperlinks [label](url) ONLY if the exact URL appears in context/.\n"
-        "- Never output raw LaTeX commands.\n"
-        "- For Relevant Coursework, include concise descriptions only when relevant and Markdown links when useful; do not end an item with a period before another coursework item.\n"
-        "- Keep bullets crisp and concise so the compiled CV fits cleanly on 1 page.\n\n"
-        f"CANDIDATE CONTEXT:\n{context_text}"
-    )
-    user_msg = f"JOB ANALYSIS:\n{analysis.model_dump_json(indent=2)}"
-    if feedback:
-        user_msg += f"\n\nREVISION FEEDBACK (MUST FIX):\n{feedback}"
-
-    resp = client.beta.chat.completions.parse(
-        model=model,
-        temperature=0.2,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_msg},
-        ],
-        response_format=ResumeDraft,
-    )
-    parsed = resp.choices[0].message.parsed
-    if parsed is None:
-        raise RuntimeError("OpenAI returned empty parsed draft.")
-    return parsed
-
-
+#region ResumeSerialization
 def serialize_markdown(analysis: JobAnalysis, draft: ResumeDraft, source_post_rel: str) -> str:
     """Serialize structured analysis + draft into the exact contract required by render_resume.py."""
     slug = re.sub(r"[^a-z0-9-]+", "-", analysis.job_slug.lower()).strip("-")
@@ -243,8 +135,10 @@ def serialize_markdown(analysis: JobAnalysis, draft: ResumeDraft, source_post_re
         "",
     ]
     return "\n".join(lines)
+#endregion
 
 
+#region Rendering
 def run_renderer(draft_path: Path) -> None:
     proc = subprocess.run(
         [sys.executable, str(RENDER_SCRIPT), str(draft_path)],
@@ -271,8 +165,10 @@ def compile_latex() -> int:
         raise RuntimeError(f"Expected PDF not found at {PDF_FILE}")
     reader = PdfReader(str(PDF_FILE))
     return len(reader.pages)
+#endregion
 
 
+#region Pipeline
 def tailor_job_text(
     client: OpenAI,
     job_text: str,
@@ -306,6 +202,12 @@ def tailor_job_text(
     draft_path.write_text(serialize_markdown(analysis, draft, source_post_rel), encoding="utf-8")
     print(f"Draft written: {draft_path}")
 
+    print(f"Drafting tailored cover letter with {draft_model}...")
+    cover_letter = draft_cover_letter(client, draft_model, analysis, context_text, job_text)
+    cover_letter_path = draft_dir / "cover-letter.md"
+    cover_letter_path.write_text(f"{cover_letter}\n", encoding="utf-8")
+    print(f"Cover letter written: {cover_letter_path}")
+
     run_renderer(draft_path)
 
     pdf_copy: Path | None = None
@@ -329,9 +231,18 @@ def tailor_job_text(
         shutil.copy2(PDF_FILE, pdf_copy)
         print(f"Saved tailored PDF: {pdf_copy}")
 
-    return {"skipped": False, "analysis": analysis, "draft_path": draft_path, "pdf_path": pdf_copy, "pages": pages}
+    return {
+        "skipped": False,
+        "analysis": analysis,
+        "draft_path": draft_path,
+        "cover_letter_path": cover_letter_path,
+        "pdf_path": pdf_copy,
+        "pages": pages,
+    }
+#endregion
 
 
+#region CLI
 def main() -> int:
     load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(description="Tailor CV for a job posting using OpenAI + LaTeX.")
@@ -382,3 +293,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+#endregion

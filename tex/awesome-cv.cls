@@ -275,7 +275,7 @@
     \headeraddressstyle{\@address}%
   \end{minipage}%
 
-  \\[\acvHeaderAfterNameSkip]%
+  \par\vspace{\acvHeaderAfterNameSkip}%
   % \centering
   \headersocialstyle{%
     \faMobile\acvHeaderIconSep\@mobile

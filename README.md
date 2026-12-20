@@ -2,7 +2,7 @@
 
 This project automates tailoring a CV for specific job applications using your factual background in `context/` and rendering a 1-page Awesome CV PDF via LaTeX.
 
-## OpenAI Pipeline (Recommended)
+## Run the pipeline
 
 1. Create a virtual environment and install dependencies:
    ```powershell
@@ -19,32 +19,13 @@ This project automates tailoring a CV for specific job applications using your f
 
 What `scripts/tailor.py` does:
 - **Fetch (`scripts/fetch_job.py`)**: Uses `httpx` + LinkedIn's public guest job endpoint first (caching to `.cache/posts/<id>.md` and stripping cookie boilerplate), with optional `playwright` fallback.
-- **Analyze (`gpt-4.1-mini`)**: Extracts requirements (`Must Have`, `Strong Match`, `Nice To Have`, `Unsupported`) and maps them strictly to `context/**/*.md` using Structured Outputs (with `context/` placed in the system prompt for OpenAI prompt caching).
+- **Analyze (`gpt-4.1-mini`)**: Extracts requirements (`Must Have`, `Strong Match`, `Nice To Have`, `Unsupported`) and maps them strictly to `context/**/*.md` using Structured Outputs.
 - **Draft (`gpt-4.1`)**: Generates a structured CV draft and serializes `applications/<job-slug>/resume.md` matching `scripts/render_resume.py`.
+- **Cover letter (`gpt-4.1`)**: Generates a separate, job-specific `applications/<job-slug>/cover-letter.md`, grounded in the posting and candidate context. It uses a concise, human-sounding style and avoids unsupported claims and generic clichés.
 - **Render & Compile**: Runs `scripts/render_resume.py` and `latexmk -pdfxe`, checks the PDF page count, runs one tightening pass if it overflows past 1 page, and saves `applications/<job-slug>/JoaoRoqueCosta.pdf`.
 
-## Workflow:
-1. (persistent) Load the candidate's base history into `context/`.
-2. Load the job offer description using the `browser` tool.
-3. Build the tailored CV application package in `applications/`, including `post.md`, `analysis.json`, `resume.md`, and the PDF.
-4. Use the `latexify` custom tool to convert the markdown CV into a PDF format.
+The output package includes `post.md`, `analysis.json`, `resume.md`, `cover-letter.md`, and (unless `--no-pdf` is set) the PDF.
 
-## CLI entrypoints (minimal)
+## Prompt templates
 
-Two small helper scripts are provided to make orchestration from Copilot Chat or locally easy and token-cheap:
-
-- scripts/run_renderer_tool.py
-  - Wrapper around scripts/render_resume.py. Run:
-
-      python scripts/run_renderer_tool.py applications/<job-slug>/resume.md --json
-
-  - Returns JSON containing success, returncode, stdout/stderr, generated_dir and a list of generated files.
-
-- scripts/orchestrator.py
-  - Simple pipeline runner that invokes the renderer wrapper and optionally runs a LaTeX command to produce a PDF. Example:
-
-      python scripts/orchestrator.py --draft applications/<job-slug>/resume.md --latex-cmd "pdflatex -interaction=nonstopmode -output-directory tex/generated tex/JoaoRoqueCosta.tex"
-
-  - The orchestrator prints JSON summaries and exits with a non-zero code on failure.
-
-Typical Copilot Chat usage: run the Planner agent (provide a job posting URL via the browser tool) so it writes `applications/<job-slug>/resume.md`, then call `scripts/orchestrator.py --draft applications/<job-slug>/resume.md` to render the sections and (optionally) build the PDF. This keeps rendering as a local tool call and reduces LLM token usage.
+Natural-language instructions for analysis, resume drafting, and cover-letter drafting live in `prompts/`. Structured LLM calls and response schemas are in `scripts/llm.py`; `scripts/tailor.py` orchestrates the pipeline. Edit the Markdown files to adjust prompt wording, or add a new LLM operation in `scripts/llm.py` and explicitly place it in the pipeline.
