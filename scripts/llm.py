@@ -5,6 +5,7 @@ from __future__ import annotations
 #region Imports
 import re
 from pathlib import Path
+from typing import Literal
 
 from openai import OpenAI
 from pydantic import BaseModel, Field
@@ -79,6 +80,20 @@ class ResumeDraft(BaseModel):
 
 class CoverLetterDraft(BaseModel):
     letter: str = Field(description="Complete cover letter, with greeting, paragraphs, and sign-off.")
+
+
+class CoverLetterQuestion(BaseModel):
+    known_context: str = Field(
+        description="A short, verbatim quote from the supplied sources that makes the question relevant."
+    )
+    question: str = Field(description="One concise question for the candidate.")
+    scope: Literal["reusable", "application"] = Field(
+        description="Whether the answer is broadly reusable or specific to this application."
+    )
+
+
+class CoverLetterQuestionSet(BaseModel):
+    questions: list[CoverLetterQuestion] = Field(max_length=3)
 #endregion
 
 #region PromptLoading
@@ -147,12 +162,63 @@ def draft_resume(
     return parsed
 
 
+def identify_cover_letter_questions(
+    client: OpenAI,
+    model: str,
+    analysis: JobAnalysis,
+    context_text: str,
+    job_text: str,
+    application_context: str,
+) -> list[CoverLetterQuestion]:
+    resp = client.beta.chat.completions.parse(
+        model=model,
+        temperature=0.1,
+        messages=[
+            {
+                "role": "system",
+                "content": load_prompt(
+                    "cover_letter_questions.system",
+                    candidate_context=context_text,
+                    application_context=application_context or "No application-specific notes saved yet.",
+                ),
+            },
+            {
+                "role": "user",
+                "content": load_prompt(
+                    "cover_letter_questions.user",
+                    job_analysis=analysis.model_dump_json(indent=2),
+                    job_text=job_text,
+                ),
+            },
+        ],
+        response_format=CoverLetterQuestionSet,
+    )
+    parsed = resp.choices[0].message.parsed
+    if parsed is None:
+        raise RuntimeError("OpenAI returned empty cover-letter questions.")
+    source_text = "\n".join(
+        (
+            context_text,
+            application_context,
+            job_text,
+            analysis.model_dump_json(indent=2),
+        )
+    )
+    for question in parsed.questions:
+        if not question.known_context.strip() or question.known_context not in source_text:
+            raise RuntimeError(
+                "OpenAI returned a cover-letter question without an exact supporting context quote."
+            )
+    return parsed.questions
+
+
 def draft_cover_letter(
     client: OpenAI,
     model: str,
     analysis: JobAnalysis,
     context_text: str,
     job_text: str,
+    application_context: str = "",
 ) -> str:
     resp = client.beta.chat.completions.parse(
         model=model,
@@ -168,6 +234,7 @@ def draft_cover_letter(
                     "draft_cover_letter.user",
                     job_analysis=analysis.model_dump_json(indent=2),
                     job_text=job_text,
+                    application_context=application_context or "No application-specific notes supplied.",
                 ),
             },
         ],

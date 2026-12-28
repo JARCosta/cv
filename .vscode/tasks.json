@@ -2,7 +2,7 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Python: Tailor",
+			"label": "Python: CV Tuner",
 			"type": "shell",
 			"command": "${workspaceFolder}\\.venv315\\Scripts\\python.exe",
 			"args": [
@@ -29,6 +29,32 @@
 			"problemMatcher": []
 		},
 		{
+			"label": "Python: Cover Letter Creator",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv315\\Scripts\\python.exe",
+			"args": [
+				"${workspaceFolder}\\scripts\\cover_writer.py",
+				"--url",
+				"${input:jobURL}"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}\\scripts"
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"group": {
+				"kind": "build"
+			},
+			"icon": {
+				"id": "edit",
+				"color": "terminal.ansiCyan"
+			},
+			"problemMatcher": []
+		},
+		{
 			"label": "LaTeX: Build JoaoRoqueCosta",
 			"type": "shell",
 			"command": "latexmk",
@@ -45,10 +71,6 @@
 				"reveal": "always",
 				"panel": "dedicated",
 				"clear": true
-			},
-			"group": {
-				"kind": "build",
-				"isDefault": true
 			},
 			"icon": {
 				"id": "edit",

@@ -1,13 +1,11 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from scripts.llm import JobAnalysis, ResumeDraft, SkillGroup, load_prompt
-from scripts.tailor import (
-    serialize_markdown,
-    tailor_job_text,
-)
+from scripts.llm import JobAnalysis, RequirementMapping, ResumeDraft, SkillGroup, load_prompt
+from scripts.context import load_context
+from scripts.tailor import serialize_markdown, tailor_job_text
 
 
 def make_analysis() -> JobAnalysis:
@@ -24,10 +22,7 @@ def make_analysis() -> JobAnalysis:
     )
 
 
-def make_draft(
-    master_coursework: list[str],
-    bachelor_coursework: list[str],
-) -> ResumeDraft:
+def make_draft(master_coursework: list[str], bachelor_coursework: list[str]) -> ResumeDraft:
     return ResumeDraft(
         summary="Summary",
         deloitte_bullets=["Experience one", "Experience two"],
@@ -50,12 +45,33 @@ def make_draft(
 class PromptTemplateTests(unittest.TestCase):
     def test_load_prompt_substitutes_named_values(self) -> None:
         prompt = load_prompt("analyze_job.user", job_text="Example posting")
-
         self.assertEqual(prompt, "JOB POSTING:\nExample posting\n")
 
     def test_load_prompt_reports_missing_values(self) -> None:
         with self.assertRaisesRegex(KeyError, "job_text"):
             load_prompt("analyze_job.user")
+
+
+class SharedContextTests(unittest.TestCase):
+    def test_loads_shared_context_but_skips_application_notes(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "context"
+            (root / "cv").mkdir(parents=True)
+            (root / "cover-letter" / "applications").mkdir(parents=True)
+            (root / "cv" / "experience.md").write_text("CV facts", encoding="utf-8")
+            (root / "cover-letter" / "profile.md").write_text("Reusable facts", encoding="utf-8")
+            (root / "cover-letter" / "applications" / "example-role.md").write_text(
+                "Application notes", encoding="utf-8"
+            )
+            with (
+                patch("scripts.context.CONTEXT_DIR", root),
+                patch("scripts.context.ROOT", root.parent),
+            ):
+                context = load_context()
+
+        self.assertIn("CV facts", context)
+        self.assertIn("Reusable facts", context)
+        self.assertNotIn("Application notes", context)
 
 
 class CourseworkSerializationTests(unittest.TestCase):
@@ -71,7 +87,6 @@ class CourseworkSerializationTests(unittest.TestCase):
             ],
             ["Databases: relational design."],
         )
-
         self.assertIn(
             "- Relevant Coursework: [Deep Learning](https://example.test): neural networks; "
             "Machine Learning: models; **Artificial Intelligence: machine learning.**\n",
@@ -85,16 +100,14 @@ class CourseworkSerializationTests(unittest.TestCase):
             ["[Deep Learning](https://example.test)", "**A.I.**", "Models..."],
             ["Distributed Systems"],
         )
-
         self.assertIn(
             "- Relevant Coursework: [Deep Learning](https://example.test), **A.I.**, Models...\n",
             markdown,
         )
 
 
-class CoverLetterOutputTests(unittest.TestCase):
-    def test_tailoring_writes_cover_letter_separately_from_resume(self) -> None:
-        letter = "Dear Hiring Team,\n\nI am interested in the role.\n\nKind regards,"
+class TailorPipelineTests(unittest.TestCase):
+    def test_writes_resume_and_compiles_only_when_requested(self) -> None:
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             post_path = root / "post.md"
@@ -104,11 +117,11 @@ class CoverLetterOutputTests(unittest.TestCase):
                 patch("scripts.tailor.APPLICATIONS_DIR", root / "applications"),
                 patch("scripts.tailor.analyze_job", return_value=make_analysis()),
                 patch("scripts.tailor.draft_resume", return_value=make_draft(["Course"], ["Course"])),
-                patch("scripts.tailor.draft_cover_letter", return_value=letter),
-                patch("scripts.tailor.run_renderer"),
+                patch("scripts.tailor.run_renderer") as run_renderer,
+                patch("scripts.tailor.compile_latex") as compile_latex,
             ):
                 result = tailor_job_text(
-                    client=None,
+                    client=Mock(),
                     job_text="Job posting",
                     post_path=post_path,
                     context_text="Candidate context",
@@ -117,10 +130,11 @@ class CoverLetterOutputTests(unittest.TestCase):
                     build_pdf=False,
                 )
 
-            cover_letter_path = result["cover_letter_path"]
-            self.assertEqual(cover_letter_path.name, "cover-letter.md")
-            self.assertEqual(cover_letter_path.read_text(encoding="utf-8"), f"{letter}\n")
-            self.assertTrue(result["draft_path"].is_file())
+                self.assertEqual(result["draft_path"].name, "resume.md")
+                self.assertTrue(result["draft_path"].is_file())
+                self.assertNotIn("cover_letter_path", result)
+                run_renderer.assert_called_once()
+                compile_latex.assert_not_called()
 
 
 if __name__ == "__main__":

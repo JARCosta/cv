@@ -1,13 +1,4 @@
-"""OpenAI-powered CV tailoring pipeline.
-
-Stages:
-1. Load candidate context from context/**/*.md and ingest job posting (URL or --file).
-2. Analyze job requirements & map factual evidence (Structured Outputs).
-3. Draft tailored CV sections and a cover letter (Structured Outputs).
-4. Serialize both drafts under applications/<job_slug>/.
-5. Render LaTeX sections via scripts/render_resume.py.
-6. Optionally compile PDF via latexmk and check page count (auto-trimming once if > 1 page).
-"""
+"""OpenAI-powered CV tailoring pipeline."""
 
 from __future__ import annotations
 
@@ -25,8 +16,10 @@ from openai import OpenAI
 from pypdf import PdfReader
 
 try:
+    from scripts.context import load_context
     from scripts.fetch_job import FetchError, load_or_fetch_job, save_post
 except ImportError:
+    from context import load_context
     from fetch_job import FetchError, load_or_fetch_job, save_post
 
 try:
@@ -35,16 +28,20 @@ try:
         RequirementMapping,
         ResumeDraft,
         analyze_job,
-        draft_cover_letter,
         draft_resume,
     )
 except ImportError:
-    from llm import JobAnalysis, RequirementMapping, ResumeDraft, analyze_job, draft_cover_letter, draft_resume
+    from llm import (
+        JobAnalysis,
+        RequirementMapping,
+        ResumeDraft,
+        analyze_job,
+        draft_resume,
+    )
 #endregion
 
 #region Paths
 ROOT = Path(__file__).resolve().parents[1]
-CONTEXT_DIR = ROOT / "context"
 APPLICATIONS_DIR = ROOT / "applications"
 POST_CACHE_DIR = ROOT / ".cache" / "posts"
 TEX_DIR = ROOT / "tex"
@@ -53,18 +50,6 @@ PDF_FILE = TEX_DIR / "out" / "JoaoRoqueCosta.pdf"
 RENDER_SCRIPT = Path(__file__).resolve().parent / "render_resume.py"
 #endregion
 
-
-#region Context
-def load_context() -> str:
-    """Read all Markdown files under context/ into a single labeled block."""
-    parts: list[str] = []
-    for path in sorted(CONTEXT_DIR.rglob("*.md")):
-        rel = path.relative_to(ROOT).as_posix()
-        parts.append(f"=== {rel} ===\n{path.read_text(encoding='utf-8').strip()}")
-    if not parts:
-        raise RuntimeError(f"No context markdown files found in {CONTEXT_DIR}")
-    return "\n\n".join(parts)
-#endregion
 
 #region ResumeSerialization
 def serialize_markdown(analysis: JobAnalysis, draft: ResumeDraft, source_post_rel: str) -> str:
@@ -112,7 +97,7 @@ def serialize_markdown(analysis: JobAnalysis, draft: ResumeDraft, source_post_re
         "## Professional Experience",
         "### Deloitte",
         *[f"- {b.strip()}" for b in draft.deloitte_bullets],
-        "### Instituto Superior Técnico",
+        "### Instituto Superior TÃ©cnico",
         *[f"- {b.strip()}" for b in draft.ist_bullets],
         "",
         "## Education",
@@ -179,7 +164,7 @@ def tailor_job_text(
     min_score: int = 0,
     build_pdf: bool = True,
 ) -> dict:
-    """Run analysis -> draft -> render -> optional LaTeX build for a single job text."""
+    """Analyze the job, draft the tailored CV, and optionally compile its PDF."""
     print(f"Analyzing job requirements with {analysis_model}...")
     analysis = analyze_job(client, analysis_model, job_text, context_text)
     print(f"Role: {analysis.role} @ {analysis.company} | Alignment: {analysis.alignment_score}/100")
@@ -194,19 +179,13 @@ def tailor_job_text(
     application_post_path = draft_dir / "post.md"
     shutil.copy2(post_path, application_post_path)
     source_post_rel = application_post_path.relative_to(ROOT).as_posix()
-    draft_path = draft_dir / "resume.md"
     (draft_dir / "analysis.json").write_text(analysis.model_dump_json(indent=2), encoding="utf-8")
 
+    draft_path = draft_dir / "resume.md"
     print(f"Drafting tailored CV with {draft_model}...")
     draft = draft_resume(client, draft_model, analysis, context_text)
     draft_path.write_text(serialize_markdown(analysis, draft, source_post_rel), encoding="utf-8")
     print(f"Draft written: {draft_path}")
-
-    print(f"Drafting tailored cover letter with {draft_model}...")
-    cover_letter = draft_cover_letter(client, draft_model, analysis, context_text, job_text)
-    cover_letter_path = draft_dir / "cover-letter.md"
-    cover_letter_path.write_text(f"{cover_letter}\n", encoding="utf-8")
-    print(f"Cover letter written: {cover_letter_path}")
 
     run_renderer(draft_path)
 
@@ -223,6 +202,7 @@ def tailor_job_text(
                 "and Extracurricular items, and shorten bullets slightly so the entire CV fits on 1 page."
             )
             draft = draft_resume(client, draft_model, analysis, context_text, feedback=feedback)
+            assert draft_path is not None
             draft_path.write_text(serialize_markdown(analysis, draft, source_post_rel), encoding="utf-8")
             run_renderer(draft_path)
             pages = compile_latex()
@@ -235,7 +215,6 @@ def tailor_job_text(
         "skipped": False,
         "analysis": analysis,
         "draft_path": draft_path,
-        "cover_letter_path": cover_letter_path,
         "pdf_path": pdf_copy,
         "pages": pages,
     }
