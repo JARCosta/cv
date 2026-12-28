@@ -6,7 +6,7 @@
 			"type": "shell",
 			"command": "${workspaceFolder}\\.venv315\\Scripts\\python.exe",
 			"args": [
-				"${workspaceFolder}\\scripts\\tailor.py",
+				"${workspaceFolder}\\scripts\\cv_tuner.py",
 				"--url",
 				"${input:jobURL}"
 			],
@@ -45,8 +45,9 @@
 				"panel": "dedicated",
 				"clear": true
 			},
-			"group": {
-				"kind": "build"
+			"group":{
+				"kind": "build",
+				"isDefault": true
 			},
 			"icon": {
 				"id": "edit",
@@ -72,6 +73,7 @@
 				"panel": "dedicated",
 				"clear": true
 			},
+			"group": "build",
 			"icon": {
 				"id": "edit",
 				"color": "terminal.ansiCyan"

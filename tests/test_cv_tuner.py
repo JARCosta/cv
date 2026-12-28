@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from scripts.llm import JobAnalysis, RequirementMapping, ResumeDraft, SkillGroup, load_prompt
 from scripts.context import load_context
-from scripts.tailor import serialize_markdown, tailor_job_text
+from scripts.cv_tuner import serialize_markdown, tailor_job_text
 
 
 def make_analysis() -> JobAnalysis:
@@ -113,12 +113,12 @@ class TailorPipelineTests(unittest.TestCase):
             post_path = root / "post.md"
             post_path.write_text("Job posting", encoding="utf-8")
             with (
-                patch("scripts.tailor.ROOT", root),
-                patch("scripts.tailor.APPLICATIONS_DIR", root / "applications"),
-                patch("scripts.tailor.analyze_job", return_value=make_analysis()),
-                patch("scripts.tailor.draft_resume", return_value=make_draft(["Course"], ["Course"])),
-                patch("scripts.tailor.run_renderer") as run_renderer,
-                patch("scripts.tailor.compile_latex") as compile_latex,
+                patch("scripts.cv_tuner.ROOT", root),
+                patch("scripts.cv_tuner.APPLICATIONS_DIR", root / "applications"),
+                patch("scripts.cv_tuner.analyze_job", return_value=make_analysis()),
+                patch("scripts.cv_tuner.draft_resume", return_value=make_draft(["Course"], ["Course"])),
+                patch("scripts.cv_tuner.run_renderer") as run_renderer,
+                patch("scripts.cv_tuner.compile_latex") as compile_latex,
             ):
                 result = tailor_job_text(
                     client=Mock(),

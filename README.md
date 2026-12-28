@@ -10,7 +10,7 @@ This project automates the process of tailoring a CV for specific job applicatio
 
 ## CLI entrypoints
 
-- `scripts/tailor.py`
+- `scripts/cv_tuner.py`
   - CV tuner entrypoint.
   - Generates the tailored resume and compiles the LaTeX PDF.
 
