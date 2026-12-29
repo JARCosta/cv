@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 try:
-    from scripts.context import load_context
+    from scripts.context import CANDIDATE_NAME, load_context
     from scripts.fetch_job import FetchError, load_or_fetch_job, save_post
     from scripts.llm import (
         CoverLetterQuestion,
@@ -21,9 +21,11 @@ try:
         analyze_job,
         draft_cover_letter,
         identify_cover_letter_questions,
+        review_cover_letter,
     )
+    from scripts.render_cover_letter import export_cover_letter
 except ImportError:
-    from context import load_context
+    from context import CANDIDATE_NAME, load_context
     from fetch_job import FetchError, load_or_fetch_job, save_post
     from llm import (
         CoverLetterQuestion,
@@ -31,7 +33,9 @@ except ImportError:
         analyze_job,
         draft_cover_letter,
         identify_cover_letter_questions,
+        review_cover_letter,
     )
+    from render_cover_letter import export_cover_letter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,6 +155,7 @@ def run_cover_letter_pipeline(
     draft_model: str,
     min_score: int = 0,
     interactive_questions: bool | None = None,
+    output_format: str = ".md",
 ) -> dict:
     """Analyze the posting, collect relevant context, and write its cover letter."""
     print(f"Analyzing job requirements with {analysis_model}...")
@@ -184,14 +189,32 @@ def run_cover_letter_pipeline(
         context_text,
         job_text,
         application_context=application_context,
+        candidate_name=CANDIDATE_NAME,
     )
+    print(f"Reviewing cover letter for naturalness with {draft_model}...")
+    review = review_cover_letter(
+        client,
+        draft_model,
+        analysis,
+        context_text,
+        application_context,
+        job_text,
+        CANDIDATE_NAME,
+        cover_letter,
+    )
+    print(f"Naturalness review (too robotic: {'yes' if review.too_robotic else 'no'}): {review.review_note}")
+    cover_letter = review.letter
     cover_letter_path = draft_dir / "cover-letter.md"
     cover_letter_path.write_text(f"{cover_letter}\n", encoding="utf-8")
     print(f"Cover letter written: {cover_letter_path}")
+    output_path = export_cover_letter(cover_letter, draft_dir / f"cover-letter{output_format}")
+    if output_path != cover_letter_path:
+        print(f"Cover letter exported: {output_path}")
     return {
         "skipped": False,
         "analysis": analysis,
         "cover_letter_path": cover_letter_path,
+        "output_path": output_path,
     }
 
 
@@ -204,6 +227,12 @@ def main() -> int:
     parser.add_argument("--analysis-model", default=os.getenv("OPENAI_ANALYSIS_MODEL", "gpt-4.1-mini"))
     parser.add_argument("--draft-model", default=os.getenv("OPENAI_DRAFT_MODEL", "gpt-4.1"))
     parser.add_argument("--min-score", type=int, default=0, help="Skip drafting if alignment score < min-score.")
+    parser.add_argument(
+        "--format",
+        choices=(".pdf", ".docx", ".md", ".txt"),
+        default=".md",
+        help="Cover-letter export format. The Markdown source draft is always saved.",
+    )
     args = parser.parse_args()
 
     if not os.getenv("OPENAI_API_KEY"):
@@ -235,6 +264,7 @@ def main() -> int:
             analysis_model=args.analysis_model,
             draft_model=args.draft_model,
             min_score=args.min_score,
+            output_format=args.format,
         )
     except InteractiveContextRequiredError as exc:
         print(f"Error: {exc}", file=sys.stderr)

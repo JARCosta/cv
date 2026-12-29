@@ -35,7 +35,9 @@
 			"args": [
 				"${workspaceFolder}\\scripts\\cover_writer.py",
 				"--url",
-				"${input:jobURL}"
+				"${input:jobURL}",
+				"--format",
+				"${input:coverLetterFormat}"
 			],
 			"options": {
 				"cwd": "${workspaceFolder}\\scripts"
@@ -51,6 +53,32 @@
 			},
 			"icon": {
 				"id": "edit",
+				"color": "terminal.ansiCyan"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Python: Application Assistant",
+			"type": "shell",
+			"command": "${workspaceFolder}\\.venv315\\Scripts\\python.exe",
+			"args": [
+				"${workspaceFolder}\\scripts\\application_assistant.py",
+				"--application",
+				"${input:applicationSlug}",
+				"--question",
+				"${input:llmQuestion}"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}\\scripts"
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"group": "build",
+			"icon": {
+				"id": "comment-discussion",
 				"color": "terminal.ansiCyan"
 			},
 			"problemMatcher": []
@@ -87,6 +115,30 @@
 			"type": "promptString",
 			"description": "Enter the URL of the job posting",
 			"default": "https://www.example.com/job-posting"
+		},
+		{
+			"id": "coverLetterFormat",
+			"type": "pickString",
+			"description": "Select the format for the cover letter",
+			"options": [
+				".pdf",
+				".docx",
+				".md",
+				".txt"
+			],
+			"default": ".pdf"
+		},
+		{
+			"id": "applicationSlug",
+			"type": "promptString",
+			"description": "Enter the application folder slug, or use an empty value for shared CV context only",
+			"default": "mercedes-benz-io-ai-engineer-portugal"
+		},
+		{
+			"id": "llmQuestion",
+			"type": "promptString",
+			"description": "Enter the question for the LLM",
+			"default": "Help me answer this question for my mercedes-benz.io application: What is your motivation to join Mercedes-Benz.io?"
 		}
 	]
 }

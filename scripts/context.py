@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTEXT_DIR = ROOT / "context"
+CANDIDATE_NAME = "João André Roque Costa"
 
 
 def load_context() -> str:

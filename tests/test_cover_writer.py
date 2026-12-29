@@ -13,6 +13,7 @@ from scripts.cover_writer import (
 from scripts.llm import (
     CoverLetterQuestion,
     CoverLetterQuestionSet,
+    CoverLetterReview,
     JobAnalysis,
     identify_cover_letter_questions,
 )
@@ -185,6 +186,14 @@ class CoverWriterPipelineTests(unittest.TestCase):
                 patch("scripts.cover_writer.analyze_job", return_value=make_analysis()),
                 patch("scripts.cover_writer.collect_cover_letter_context", return_value="Application context"),
                 patch("scripts.cover_writer.draft_cover_letter", return_value=letter) as draft_letter,
+                patch(
+                    "scripts.cover_writer.review_cover_letter",
+                    return_value=CoverLetterReview(
+                        too_robotic=False,
+                        review_note="The draft sounds natural.",
+                        letter=letter,
+                    ),
+                ) as review_letter,
             ):
                 result = run_cover_letter_pipeline(
                     client=Mock(),
@@ -197,9 +206,47 @@ class CoverWriterPipelineTests(unittest.TestCase):
                 )
 
                 draft_letter.assert_called_once()
+                review_letter.assert_called_once()
                 self.assertEqual(result["cover_letter_path"].name, "cover-letter.md")
                 self.assertEqual(result["cover_letter_path"].read_text(encoding="utf-8"), f"{letter}\n")
                 self.assertFalse((root / "applications" / "example-role" / "resume.md").exists())
+
+    def test_exports_selected_format_and_keeps_markdown_source(self) -> None:
+        letter = "Dear Hiring Team,\n\nI am interested in the role.\n\nKind regards,"
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            post_path = root / "post.md"
+            post_path.write_text("Job posting", encoding="utf-8")
+            with (
+                patch("scripts.cover_writer.ROOT", root),
+                patch("scripts.cover_writer.APPLICATIONS_DIR", root / "applications"),
+                patch("scripts.cover_writer.analyze_job", return_value=make_analysis()),
+                patch("scripts.cover_writer.collect_cover_letter_context", return_value="Application context"),
+                patch("scripts.cover_writer.draft_cover_letter", return_value=letter),
+                patch(
+                    "scripts.cover_writer.review_cover_letter",
+                    return_value=CoverLetterReview(
+                        too_robotic=True,
+                        review_note="Improved the phrasing.",
+                        letter=letter,
+                    ),
+                ),
+            ):
+                result = run_cover_letter_pipeline(
+                    client=Mock(),
+                    job_text="Job posting",
+                    post_path=post_path,
+                    context_text="Context",
+                    analysis_model="analysis-model",
+                    draft_model="draft-model",
+                    interactive_questions=True,
+                    output_format=".txt",
+                )
+
+                self.assertEqual(result["output_path"].name, "cover-letter.txt")
+                self.assertEqual(result["output_path"].read_text(encoding="utf-8"), f"{letter}\n")
+                self.assertEqual(result["cover_letter_path"].name, "cover-letter.md")
+                self.assertEqual(result["cover_letter_path"].read_text(encoding="utf-8"), f"{letter}\n")
 
 
 if __name__ == "__main__":

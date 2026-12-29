@@ -47,6 +47,7 @@ POST_CACHE_DIR = ROOT / ".cache" / "posts"
 TEX_DIR = ROOT / "tex"
 TEX_FILE = TEX_DIR / "JoaoRoqueCosta.tex"
 PDF_FILE = TEX_DIR / "out" / "JoaoRoqueCosta.pdf"
+LATEX_TIMEOUT_SECONDS = 120
 RENDER_SCRIPT = Path(__file__).resolve().parent / "render_resume.py"
 #endregion
 
@@ -97,7 +98,7 @@ def serialize_markdown(analysis: JobAnalysis, draft: ResumeDraft, source_post_re
         "## Professional Experience",
         "### Deloitte",
         *[f"- {b.strip()}" for b in draft.deloitte_bullets],
-        "### Instituto Superior TÃ©cnico",
+        "### Instituto Superior Técnico",
         *[f"- {b.strip()}" for b in draft.ist_bullets],
         "",
         "## Education",
@@ -137,15 +138,29 @@ def run_renderer(draft_path: Path) -> None:
 
 def compile_latex() -> int:
     """Compile tex/JoaoRoqueCosta.tex via latexmk and return PDF page count."""
-    proc = subprocess.run(
-        ["latexmk", "-f", "-pdfxe", "-outdir=out", str(TEX_FILE)],
-        cwd=str(TEX_DIR),
-        capture_output=True,
-        text=True,
-    )
+    command = [
+        "latexmk",
+        "-f",
+        "-pdfxe",
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-outdir=out",
+        str(TEX_FILE),
+    ]
+    try:
+        proc = subprocess.run(
+            command,
+            cwd=str(TEX_DIR),
+            timeout=LATEX_TIMEOUT_SECONDS,
+            text=True,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"LaTeX build timed out after {LATEX_TIMEOUT_SECONDS} seconds. "
+            "LaTeX output is shown above."
+        ) from exc
     if proc.returncode != 0:
-        tail = "\n".join((proc.stderr or proc.stdout).splitlines()[-40:])
-        raise RuntimeError(f"LaTeX build failed (exit {proc.returncode}):\n{tail}")
+        raise RuntimeError(f"LaTeX build failed (exit {proc.returncode}). LaTeX output is shown above.")
     if not PDF_FILE.is_file():
         raise RuntimeError(f"Expected PDF not found at {PDF_FILE}")
     reader = PdfReader(str(PDF_FILE))

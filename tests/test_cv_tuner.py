@@ -1,11 +1,12 @@
 import unittest
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from scripts.llm import JobAnalysis, RequirementMapping, ResumeDraft, SkillGroup, load_prompt
 from scripts.context import load_context
-from scripts.cv_tuner import serialize_markdown, tailor_job_text
+from scripts.cv_tuner import LATEX_TIMEOUT_SECONDS, compile_latex, serialize_markdown, tailor_job_text
 
 
 def make_analysis() -> JobAnalysis:
@@ -74,9 +75,29 @@ class SharedContextTests(unittest.TestCase):
         self.assertNotIn("Application notes", context)
 
 
+class LatexBuildTests(unittest.TestCase):
+    def test_cv_pdf_build_has_timeout_and_shows_latex_output_in_terminal(self) -> None:
+        timeout = subprocess.TimeoutExpired("latexmk", LATEX_TIMEOUT_SECONDS)
+        with patch("scripts.cv_tuner.subprocess.run", side_effect=timeout) as run:
+            with self.assertRaisesRegex(RuntimeError, "timed out after 120 seconds"):
+                compile_latex()
+
+        self.assertEqual(run.call_args.kwargs["timeout"], LATEX_TIMEOUT_SECONDS)
+        self.assertNotIn("stdout", run.call_args.kwargs)
+        self.assertNotIn("stderr", run.call_args.kwargs)
+        self.assertIn("-interaction=nonstopmode", run.call_args.args[0])
+
+
 class CourseworkSerializationTests(unittest.TestCase):
     def serialize(self, master: list[str], bachelor: list[str]) -> str:
         return serialize_markdown(make_analysis(), make_draft(master, bachelor), ".cache/posts/example.md")
+
+    def test_serializes_exact_professional_experience_headings(self) -> None:
+        markdown = self.serialize(["Course"], ["Course"])
+
+        self.assertIn("### Deloitte\n", markdown)
+        self.assertIn("### Instituto Superior Técnico\n", markdown)
+        self.assertNotIn("Instituto Superior TÃ©cnico", markdown)
 
     def test_separates_descriptions_with_semicolons_without_losing_content(self) -> None:
         markdown = self.serialize(

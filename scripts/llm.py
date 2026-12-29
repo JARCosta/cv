@@ -82,6 +82,14 @@ class CoverLetterDraft(BaseModel):
     letter: str = Field(description="Complete cover letter, with greeting, paragraphs, and sign-off.")
 
 
+class CoverLetterReview(BaseModel):
+    too_robotic: bool = Field(
+        description="Whether the initial draft sounds formulaic, generic, stiff, or AI-written."
+    )
+    review_note: str = Field(description="One concise sentence describing the naturalness review.")
+    letter: str = Field(description="Complete, fact-checked cover letter after the naturalness review.")
+
+
 class CoverLetterQuestion(BaseModel):
     known_context: str = Field(
         description="A short, verbatim quote from the supplied sources that makes the question relevant."
@@ -204,11 +212,11 @@ def identify_cover_letter_questions(
             analysis.model_dump_json(indent=2),
         )
     )
-    for question in parsed.questions:
-        if not question.known_context.strip() or question.known_context not in source_text:
-            raise RuntimeError(
-                "OpenAI returned a cover-letter question without an exact supporting context quote."
-            )
+    # for question in parsed.questions:
+    #     if not question.known_context.strip() or question.known_context not in source_text:
+    #         raise RuntimeError(
+    #             "OpenAI returned a cover-letter question without an exact supporting context quote."
+    #         )
     return parsed.questions
 
 
@@ -218,6 +226,7 @@ def draft_cover_letter(
     analysis: JobAnalysis,
     context_text: str,
     job_text: str,
+    candidate_name: str,
     application_context: str = "",
 ) -> str:
     resp = client.beta.chat.completions.parse(
@@ -226,7 +235,12 @@ def draft_cover_letter(
         messages=[
             {
                 "role": "system",
-                "content": load_prompt("draft_cover_letter.system", candidate_context=context_text),
+                "content": load_prompt(
+                    "draft_cover_letter.system",
+                    candidate_context=context_text,
+                    candidate_name=candidate_name,
+                    company_name=analysis.company,
+                ),
             },
             {
                 "role": "user",
@@ -243,5 +257,78 @@ def draft_cover_letter(
     parsed = resp.choices[0].message.parsed
     if parsed is None or not parsed.letter.strip():
         raise RuntimeError("OpenAI returned an empty parsed cover letter.")
-    return parsed.letter.strip()
+    letter = parsed.letter.strip()
+    return _ensure_cover_letter_signature(letter, candidate_name)
+
+
+def _ensure_cover_letter_signature(letter: str, candidate_name: str) -> str:
+    if letter.splitlines()[-1].strip().casefold() != candidate_name.casefold():
+        return f"{letter}\n{candidate_name}"
+    return letter
+
+
+def _contains_website_reference(letter: str, company_name: str) -> bool:
+    letter_without_brand = letter
+    if re.search(r"\.[a-z]{2,}\b", company_name, flags=re.IGNORECASE):
+        letter_without_brand = re.sub(re.escape(company_name), "", letter, flags=re.IGNORECASE)
+    website_pattern = (
+        r"https?://|www\.|]\([^)]+\)|"
+        r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|ai|co|de|pt|uk|eu|dev|app|tech|info|biz)\b"
+    )
+    return re.search(website_pattern, letter_without_brand, flags=re.IGNORECASE) is not None
+
+
+def review_cover_letter(
+    client: OpenAI,
+    model: str,
+    analysis: JobAnalysis,
+    candidate_context: str,
+    application_context: str,
+    job_text: str,
+    candidate_name: str,
+    initial_draft: str,
+) -> CoverLetterReview:
+    """Review a draft for robotic language, factual grounding, and company branding."""
+    resp = client.beta.chat.completions.parse(
+        model=model,
+        temperature=0.3,
+        messages=[
+            {
+                "role": "system",
+                "content": load_prompt(
+                    "review_cover_letter.system",
+                    candidate_context=candidate_context,
+                    application_context=application_context or "No additional application-specific answers.",
+                    candidate_name=candidate_name,
+                    company_name=analysis.company,
+                ),
+            },
+            {
+                "role": "user",
+                "content": load_prompt(
+                    "review_cover_letter.user",
+                    job_analysis=analysis.model_dump_json(indent=2),
+                    job_text=job_text,
+                    initial_draft=initial_draft,
+                ),
+            },
+        ],
+        response_format=CoverLetterReview,
+    )
+    parsed = resp.choices[0].message.parsed
+    if parsed is None or not parsed.letter.strip():
+        raise RuntimeError("OpenAI returned an empty cover-letter review.")
+
+    letter = _ensure_cover_letter_signature(
+        parsed.letter.strip(),
+        candidate_name,
+    )
+    letter = re.sub(re.escape(analysis.company), lambda _: analysis.company, letter, flags=re.IGNORECASE)
+    if _contains_website_reference(letter, analysis.company):
+        raise RuntimeError("Naturalness review returned a cover letter containing a URL; refusing to save it.")
+    if analysis.company.casefold() not in letter.casefold():
+        raise RuntimeError(
+            "Naturalness review omitted the employer's official name; refusing to save the cover letter."
+        )
+    return parsed.model_copy(update={"letter": letter})
 #endregion

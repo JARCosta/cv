@@ -6,6 +6,7 @@ Rules:
 - Never upgrade 'contributed', 'prototype', or 'coursework' into production ownership.
 - If there is no evidence in context/, write 'not evidenced' or place in unsupported.
 - Generate a clean lowercase kebab-case job_slug (e.g. 'company-role-location').
+- Set `company` to the employer's actual public-facing name as written in the job posting. Preserve its exact brand spelling and capitalization; do not turn it into a URL or normalize its case.
 
 CANDIDATE CONTEXT:
 {{candidate_context}}
